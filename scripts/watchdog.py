@@ -1,9 +1,22 @@
-import json, os, sys, urllib.request
+import json, os, sys, urllib.request, urllib.error
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 KST = ZoneInfo("Asia/Seoul")
-TOPIC = os.environ.get("NTFY_TOPIC", "").strip()
+import re
+
+
+def clean_topic(raw):
+    """알림 이름을 ntfy 가 받는 모양으로 정리.
+    https://ntfy.sh/이름 처럼 주소째 넣었거나 따옴표, 띄어쓰기, 줄바꿈이 섞여도 이름만 남김"""
+    t = (raw or "").strip().strip("\"'").strip()
+    if "/" in t:
+        t = [x for x in t.split("/") if x.strip()][-1] if t.strip("/") else ""
+    t = t.split("?")[0].split("#")[0]
+    return re.sub(r"[^-_A-Za-z0-9]", "", t)
+
+
+TOPIC = clean_topic(os.environ.get("NTFY_TOPIC", ""))
 FULL_LIMIT_MIN = 100   # 전체 조회가 이 시간(분) 넘게 비면 알림 (낮, 매시 조회라 한 번만 빠져도 알림)
 FULL_LIMIT_NIGHT_MIN = 200  # 새벽 0~7시는 2시간마다 조회라 넉넉하게
 FINE_LIMIT_MIN = 40    # 10분 조회가 이 시간(분) 넘게 비면 알림
@@ -77,7 +90,13 @@ def push(title, message):
                        "priority": 5, "tags": ["warning"]}).encode("utf-8")
     req = urllib.request.Request("https://ntfy.sh/", data=body,
                                  headers={"Content-Type": "application/json"})
-    urllib.request.urlopen(req, timeout=20).read()
+    try:
+        urllib.request.urlopen(req, timeout=20).read()
+    except urllib.error.HTTPError as e:
+        # ntfy 가 거절한 이유를 로그에 남김 (알림 이름 값 자체는 깃허브가 *** 로 가림)
+        detail = e.read().decode("utf-8", "replace")[:300]
+        print(f"알림 거절됨 HTTP {e.code}: {detail} / 알림 이름 글자 수 {len(TOPIC)}")
+        raise
     print("알림 보냄:", title)
 
 
