@@ -68,6 +68,14 @@ function Save-Block($key, $until) {
 }
 
 # ---------- products ----------
+# products.txt: use the GitHub copy (the dashboard reads the same file), so a list changed on GitHub
+# reaches this PC within the hour. If this PC has edits that are not uploaded yet, keep them.
+try {
+  git fetch -q origin main 2>$null | Out-Null
+  git diff --quiet -- products.txt 2>$null
+  if ($LASTEXITCODE -eq 0) { git checkout origin/main -- products.txt 2>$null | Out-Null }
+  else { Log 'products.txt has edits not uploaded yet, using this PC copy (run products_upload.bat to upload)' }
+} catch {}
 $products = @()
 foreach ($line in Get-Content -LiteralPath (Join-Path $PSScriptRoot 'products.txt') -Encoding UTF8) {
   if ($line -match '^\s*(https?://\S+)') {
