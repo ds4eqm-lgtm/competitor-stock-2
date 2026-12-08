@@ -1,4 +1,4 @@
-# 녹수 데코타일 판매 상위 10개 스토어 링크 233개 (2026-12-08)
+# 녹수 데코타일 판매 상위 11개 스토어 링크 282개 (2026-12-08)
 # 기준: 네이버 쇼핑 "녹수데코타일" 리뷰 많은순 1~400위, 스토어별 리뷰 합계 순
 # 링크 뒤에 한 칸 띄고 16장 처럼 쓰면 그만큼을 1박스로 계산해요 (안 쓰면 1개 = 1박스)
 # 대괄호 줄은 대시보드 분류 이름이에요. 고친 뒤 products_upload.bat 더블클릭
@@ -256,3 +256,54 @@ https://brand.naver.com/chunilcarpet/products/5536519762
 # 10위 에이홈데코 (2개)
 https://smartstore.naver.com/ahomedeco/products/13613973721
 https://smartstore.naver.com/ahomedeco/products/13561959808
+
+# 11위 우리벽지 (49개)
+https://smartstore.naver.com/woorimakets/products/13697805467
+https://smartstore.naver.com/woorimakets/products/13698001206
+https://smartstore.naver.com/woorimakets/products/13697578888
+https://smartstore.naver.com/woorimakets/products/13698040568
+https://smartstore.naver.com/woorimakets/products/13698038469
+https://smartstore.naver.com/woorimakets/products/13698035540
+https://smartstore.naver.com/woorimakets/products/13698030985
+https://smartstore.naver.com/woorimakets/products/13698028738
+https://smartstore.naver.com/woorimakets/products/13698022185
+https://smartstore.naver.com/woorimakets/products/13698020052
+https://smartstore.naver.com/woorimakets/products/13698017243
+https://smartstore.naver.com/woorimakets/products/13698014852
+https://smartstore.naver.com/woorimakets/products/13698012704
+https://smartstore.naver.com/woorimakets/products/13698010252
+https://smartstore.naver.com/woorimakets/products/13698007951
+https://smartstore.naver.com/woorimakets/products/13697996544
+https://smartstore.naver.com/woorimakets/products/13697991694
+https://smartstore.naver.com/woorimakets/products/13697989147
+https://smartstore.naver.com/woorimakets/products/13697985582
+https://smartstore.naver.com/woorimakets/products/13697983615
+https://smartstore.naver.com/woorimakets/products/13697981143
+https://smartstore.naver.com/woorimakets/products/13697979033
+https://smartstore.naver.com/woorimakets/products/13697976784
+https://smartstore.naver.com/woorimakets/products/13697973241
+https://smartstore.naver.com/woorimakets/products/13697971114
+https://smartstore.naver.com/woorimakets/products/13697965777
+https://smartstore.naver.com/woorimakets/products/13697964097
+https://smartstore.naver.com/woorimakets/products/13697961403
+https://smartstore.naver.com/woorimakets/products/13697959496
+https://smartstore.naver.com/woorimakets/products/13697957010
+https://smartstore.naver.com/woorimakets/products/13697953770
+https://smartstore.naver.com/woorimakets/products/13697951424
+https://smartstore.naver.com/woorimakets/products/13697949288
+https://smartstore.naver.com/woorimakets/products/13697946741
+https://smartstore.naver.com/woorimakets/products/13697944184
+https://smartstore.naver.com/woorimakets/products/13697942037
+https://smartstore.naver.com/woorimakets/products/13697939498
+https://smartstore.naver.com/woorimakets/products/13697937626
+https://smartstore.naver.com/woorimakets/products/13697934208
+https://smartstore.naver.com/woorimakets/products/13697930467
+https://smartstore.naver.com/woorimakets/products/13697928305
+https://smartstore.naver.com/woorimakets/products/13697925909
+https://smartstore.naver.com/woorimakets/products/13697923498
+https://smartstore.naver.com/woorimakets/products/13697920800
+https://smartstore.naver.com/woorimakets/products/13697916065
+https://smartstore.naver.com/woorimakets/products/13697914297
+https://smartstore.naver.com/woorimakets/products/13697912063
+https://smartstore.naver.com/woorimakets/products/13697910452
+https://smartstore.naver.com/woorimakets/products/13697907740
