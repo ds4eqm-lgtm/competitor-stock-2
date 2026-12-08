@@ -90,7 +90,9 @@ def main():
     for name, base in SITES:
         full = newest_full(f"{base}/history.json")
         if not full:
-            problems.append((f"{name} 기록 없음", f"{name} 수집 기록 파일이 비어 있어요."))
+            # 아직 첫 조회 전(설치 중)이면 알림 없이 넘어감. 첫 기록이 생긴 뒤부터 멈춤을 감시
+            print(name, "아직 수집 기록 없음 (첫 조회 전), 알림 안 보냄")
+            continue
         else:
             lag = (now - to_dt(full)).total_seconds() / 60
             print(name, "전체 조회 최근", full, "지연(분)", int(lag))
