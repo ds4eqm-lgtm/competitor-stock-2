@@ -4,7 +4,8 @@ rem  New PC setup (or full reinstall) for competitor-stock-2
 rem  1. Install Git for Windows first: https://git-scm.com
 rem  2. Download only this file to the Desktop and double click
 rem ============================================================
-cd /d "%USERPROFILE%\Desktop"
+rem Use the folder where this file is (Desktop). Works even when the Desktop is moved to OneDrive
+cd /d "%~dp0"
 where git >nul 2>nul
 if errorlevel 1 goto NOGIT
 if exist "competitor-stock-2\.git" (

@@ -11,8 +11,13 @@ https://ds4eqm-lgtm.github.io/competitor-stock-2/
 Git for Windows 설치 https://git-scm.com
 크롬에 네이버 로그인 (로그인 상태 유지 체크)
 
-2. 폴더 받기
-깃허브 competitor-stock-2 저장소에서 restore_setup.bat 받아서 바탕화면에 두고 더블클릭
+2. 폴더 받기 (이 파일 하나만 받으면 나머지는 자동으로 받아져요)
+크롬에서 https://github.com/ds4eqm-lgtm/competitor-stock-2 열기 (로그인 안 해도 열려요)
+파일 목록에서 restore_setup.bat 누르기
+오른쪽 위 아래 화살표 모양 Download raw file 누르기
+크롬이 위험할 수 있는 파일이라고 하면 유지 누르기
+다운로드 폴더의 restore_setup.bat 을 바탕화면으로 옮기고 더블클릭
+Windows의 PC 보호 창이 뜨면 추가 정보 누르고 실행 누르기
 바탕화면에 competitor-stock-2 폴더가 생기고 매시 자동조회가 등록되고 절전이 꺼져요
 깃허브 로그인 창이 뜨면 ds4eqm-lgtm 계정으로 로그인
 
