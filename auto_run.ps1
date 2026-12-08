@@ -85,6 +85,23 @@ foreach ($line in Get-Content -LiteralPath (Join-Path $PSScriptRoot 'products.tx
 }
 if (-not $products.Count) { Log 'products.txt has no product links'; exit }
 
+# Too many links for one hour (6 seconds each, must finish before the next hour): split the list into
+# groups and check one group per run in turn (2 groups = every link every 2 runs). Order follows products.txt,
+# every 2nd link goes to the same group, so each store is split evenly. Run counter: run_seq.txt
+$maxPerRun = [math]::Floor((($Deadline - (Get-Date)).TotalSeconds - 360) / $TabGap)
+if ($maxPerRun -lt 50) { $maxPerRun = 50 }
+$groups = [int][math]::Ceiling($products.Count / $maxPerRun)
+if ($groups -gt 1 -and -not $Test) {
+  $seqFile = Join-Path $PSScriptRoot 'run_seq.txt'
+  $seq = 0
+  try { if (Test-Path -LiteralPath $seqFile) { $seq = [int]((Get-Content -LiteralPath $seqFile -Raw).Trim()) } } catch { $seq = 0 }
+  $g = $seq % $groups
+  try { Set-Content -LiteralPath $seqFile -Value ([string]($seq + 1)) } catch {}
+  $all = $products
+  $products = @(for ($i = 0; $i -lt $all.Count; $i++) { if (($i % $groups) -eq $g) { $all[$i] } })
+  Log ('too many links for one hour (' + $all.Count + '): checking group ' + ($g + 1) + ' of ' + $groups + ' (' + $products.Count + ' links)')
+}
+
 # ---------- browsers ----------
 $all = @(
   [pscustomobject]@{ key = 'chrome'; exe = (Find-Exe 'chrome.exe' @("$env:ProgramFiles\Google\Chrome\Application\chrome.exe", "${env:ProgramFiles(x86)}\Google\Chrome\Application\chrome.exe", "$env:LOCALAPPDATA\Google\Chrome\Application\chrome.exe")) },
