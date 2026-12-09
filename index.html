@@ -760,7 +760,17 @@ async function showDiag(m) {
     <ul>${lines.map((l) => `<li class="diag-bad">${esc(l)}</li>`).join('')}</ul>
     <div class="small">${facts.join(' · ')}</div>
     <div class="small">${(lr && lr.lines && lr.lines.length) ? '마지막 정리 내용: ' + esc(lr.lines.join(' / ')) : ''}</div>
-    <a href="#" id="diagAgain">다시 점검</a> · <a href="#" id="diagClose">닫기</a></div>`;
+    <a href="#" id="diagAgain">다시 점검</a>${wp ? ' · <a href="#" id="diagNewTok">새 연결 코드 넣기</a>' : ''} · <a href="#" id="diagClose">닫기</a></div>`;
+  const nt = document.getElementById('diagNewTok');
+  if (nt) nt.addEventListener('click', async (e) => {
+    e.preventDefault();
+    // 이 저장소에 쓸 수 있는 새 토큰으로 바꾸기 (확인되면 추적기에 저장하고 새로고침)
+    const t = (prompt('competitor-stock-2 에 쓰기 권한이 있는 깃허브 토큰을 붙여넣어 주세요.\n(github_pat_ 로 시작하는 값, 이 컴퓨터 탬퍼몽키 추적기 2에만 저장돼요)') || '').trim().replace(/^["']|["']$/g, '');
+    if (!t) return;
+    const prob = await tokenProblem(t);
+    if (prob) { alert(prob); return; }
+    sendToTracker({ type: 'setSecrets', token: t });
+  });
   const again = document.getElementById('diagAgain');
   if (again) again.addEventListener('click', (e) => { e.preventDefault(); requestDiag(); });
   const close = document.getElementById('diagClose');
