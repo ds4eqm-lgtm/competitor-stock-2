@@ -48,6 +48,30 @@ function Find-Exe($name, $extra) {
   return $null
 }
 
+# Tampermonkey extension ids (Chrome web store, Tampermonkey beta, Edge add-ons)
+$TmIds = @('dhdgffkkebhmkfjojejmpbldmpobfkfo', 'gcalenpjmijncebpfijmoaglllgpjagf', 'iikmkjmpaadaobahmlepeloendndfphd')
+# The browser profile folder where Tampermonkey (and so the tracker) lives. Tabs are opened in that profile on purpose,
+# so they never land in another profile's window or stop at the "who is using Chrome" picker (2026-12-10).
+# To pick one by hand: put the folder name (Default, Profile 1, ...) in chrome_profile.txt / edge_profile.txt / whale_profile.txt
+function Find-Profile($key, $userData) {
+  $f = Join-Path $PSScriptRoot ($key + '_profile.txt')
+  try { if (Test-Path -LiteralPath $f) { $v = (Get-Content -LiteralPath $f -Raw).Trim(); if ($v) { return $v } } } catch {}
+  if (-not $userData -or -not (Test-Path -LiteralPath $userData)) { return $null }
+  $hits = @()
+  foreach ($d in @(Get-ChildItem -LiteralPath $userData -Directory -ErrorAction SilentlyContinue)) {
+    if ($d.Name -ne 'Default' -and $d.Name -notlike 'Profile *') { continue }
+    foreach ($id in $TmIds) { if (Test-Path -LiteralPath (Join-Path $d.FullName ('Extensions\' + $id))) { $hits += $d.Name; break } }
+  }
+  if ($hits.Count -eq 1) { return $hits[0] }
+  if ($hits -contains 'Default') { return 'Default' }
+  if ($hits.Count) { return $hits[0] }
+  return $null
+}
+function Open-Url($b, $url) {
+  if ($b.prof) { Start-Process -FilePath $b.exe -ArgumentList @(('--profile-directory="' + $b.prof + '"'), $url) }
+  else { Start-Process -FilePath $b.exe -ArgumentList $url }
+}
+
 function Get-Collector {
   try {
     git fetch -q origin main 2>$null | Out-Null
@@ -149,9 +173,9 @@ if ($groups -gt 1 -and -not $Test) {
 
 # ---------- browsers ----------
 $all = @(
-  [pscustomobject]@{ key = 'chrome'; exe = (Find-Exe 'chrome.exe' @("$env:ProgramFiles\Google\Chrome\Application\chrome.exe", "${env:ProgramFiles(x86)}\Google\Chrome\Application\chrome.exe", "$env:LOCALAPPDATA\Google\Chrome\Application\chrome.exe")) },
-  [pscustomobject]@{ key = 'edge'; exe = (Find-Exe 'msedge.exe' @("${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe", "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe")) },
-  [pscustomobject]@{ key = 'whale'; exe = (Find-Exe 'whale.exe' @("$env:ProgramFiles\Naver\Naver Whale\Application\whale.exe", "${env:ProgramFiles(x86)}\Naver\Naver Whale\Application\whale.exe", "$env:LOCALAPPDATA\Naver\Naver Whale\Application\whale.exe")) }
+  [pscustomobject]@{ key = 'chrome'; exe = (Find-Exe 'chrome.exe' @("$env:ProgramFiles\Google\Chrome\Application\chrome.exe", "${env:ProgramFiles(x86)}\Google\Chrome\Application\chrome.exe", "$env:LOCALAPPDATA\Google\Chrome\Application\chrome.exe")); prof = (Find-Profile 'chrome' "$env:LOCALAPPDATA\Google\Chrome\User Data") },
+  [pscustomobject]@{ key = 'edge'; exe = (Find-Exe 'msedge.exe' @("${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe", "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe")); prof = (Find-Profile 'edge' "$env:LOCALAPPDATA\Microsoft\Edge\User Data") },
+  [pscustomobject]@{ key = 'whale'; exe = (Find-Exe 'whale.exe' @("$env:ProgramFiles\Naver\Naver Whale\Application\whale.exe", "${env:ProgramFiles(x86)}\Naver\Naver Whale\Application\whale.exe", "$env:LOCALAPPDATA\Naver\Naver Whale\Application\whale.exe")); prof = (Find-Profile 'whale' "$env:LOCALAPPDATA\Naver\Naver Whale\User Data") }
 )
 $col = Get-Collector
 $ready = @()
@@ -164,7 +188,7 @@ if (-not $ready.Count) { Log 'no browser found'; Remove-Item -LiteralPath $LockF
 $state = Load-State
 $now = Get-Date
 $order = @($ready | Where-Object { (Blocked-Until $state $_.key) -le $now }) + @($ready | Where-Object { (Blocked-Until $state $_.key) -gt $now })
-Log ('start. browsers: ' + (($order | ForEach-Object { $_.key }) -join ' > ') + ', products: ' + $products.Count)
+Log ('start. browsers: ' + (($order | ForEach-Object { $_.key + $(if ($_.prof) { ' (' + $_.prof + ')' } else { '' }) }) -join ' > ') + ', products: ' + $products.Count)
 
 $runId = [string][int64](([datetime]::UtcNow - [datetime]'1970-01-01').TotalSeconds)
 $todo = $products
@@ -185,12 +209,12 @@ foreach ($b in $order) {
   Log ($b.key + ': opening ' + $todo.Count + ' products' + $(if ($first) { '' } else { ' (backup run)' }))
   $bStart = (Get-Date).AddMinutes(-1)
   foreach ($p in $todo) {
-    Start-Process -FilePath $b.exe -ArgumentList ($p.url + '#autotrack2')
+    Open-Url $b ($p.url + '#autotrack2')
     Start-Sleep -Seconds $TabGap
   }
   Start-Sleep -Seconds 30
   $flush = $Dash + '#flush:run=' + $runId + $(if ($first) { '' } else { ':fill' })
-  Start-Process -FilePath $b.exe -ArgumentList $flush
+  Open-Url $b $flush
 
   # wait for this browser's result in data/collector.json (upload page waits up to about 5 minutes itself)
   $got = $null

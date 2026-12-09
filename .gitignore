@@ -5,3 +5,4 @@ scripts/__pycache__/
 run_seq.txt
 run.lock
 catchup_slot.txt
+*_profile.txt
