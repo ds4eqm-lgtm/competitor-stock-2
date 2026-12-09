@@ -19,7 +19,6 @@ Set-Location -LiteralPath $PSScriptRoot
 $RunHours = @(7, 16)
 # keep runnow.bat in this folder up to date too (the hourly task only copies auto_run.ps1)
 try { git checkout origin/main -- runnow.bat 2>$null | Out-Null } catch {}
-if (-not $Test -and -not $Now -and ($RunHours -notcontains (Get-Date).Hour)) { exit }
 
 $Dash = 'https://ds4eqm-lgtm.github.io/competitor-stock-2/'
 # (2026-12-08: new file name so an old wrong block is dropped)
@@ -76,6 +75,43 @@ function Save-Block($key, $until) {
   try { ($s | ConvertTo-Json) | Set-Content -LiteralPath $StateFile -Encoding UTF8 } catch {}
 }
 
+# ---------- when to run ----------
+# 7 and 16 o'clock: full check. Other hours: only a catch-up when the last scheduled check never uploaded
+# (PC was busy, Chrome did not open the tabs, ...). One catch-up per scheduled time, up to 8 hours after it
+$LockFile = Join-Path $PSScriptRoot 'run.lock'
+$nowT = Get-Date
+try {
+  if (Test-Path -LiteralPath $LockFile) {
+    $lt = [datetime]::Parse((Get-Content -LiteralPath $LockFile -Raw).Trim())
+    if (($nowT - $lt).TotalMinutes -lt 120) {
+      if ($Now -or $Test -or ($RunHours -contains $nowT.Hour)) { Log ('another check is still running (started ' + $lt.ToString('HH:mm') + '), skipped') }
+      exit
+    }
+  }
+} catch {}
+if (-not $Test -and -not $Now -and ($RunHours -notcontains $nowT.Hour)) {
+  $slot = $null
+  foreach ($d in 0, 1) {
+    foreach ($h in $RunHours) {
+      $c = $nowT.Date.AddDays(-$d).AddHours($h)
+      if ($c -le $nowT -and (-not $slot -or $c -gt $slot)) { $slot = $c }
+    }
+  }
+  $lastRun = [datetime]::MinValue
+  try {
+    $c0 = Get-Collector
+    if ($c0 -and $c0.chrome -and $c0.chrome.run) { $lastRun = [DateTimeOffset]::FromUnixTimeSeconds([int64]$c0.chrome.run).LocalDateTime }
+  } catch {}
+  $key = $slot.ToString('yyyy-MM-dd HH') + 'h'
+  $mark = Join-Path $PSScriptRoot 'catchup_slot.txt'
+  $prev = ''
+  try { if (Test-Path -LiteralPath $mark) { $prev = (Get-Content -LiteralPath $mark -Raw).Trim() } } catch {}
+  if ($lastRun -ge $slot.AddMinutes(-5) -or $prev -eq $key -or ($nowT - $slot).TotalHours -ge 8) { exit }
+  try { Set-Content -LiteralPath $mark -Value $key } catch {}
+  Log ('catch-up: the ' + $slot.ToString('MM-dd HH:mm') + ' check never uploaded (last check started ' + $(if ($lastRun -eq [datetime]::MinValue) { 'unknown' } else { $lastRun.ToString('MM-dd HH:mm') }) + '), running it now')
+}
+try { Set-Content -LiteralPath $LockFile -Value ((Get-Date).ToString('o')) } catch {}
+
 # ---------- products ----------
 # products.txt: use the GitHub copy (the dashboard reads the same file), so a list changed on GitHub
 # reaches this PC within the hour. If this PC has edits that are not uploaded yet, keep them.
@@ -92,7 +128,7 @@ foreach ($line in Get-Content -LiteralPath (Join-Path $PSScriptRoot 'products.tx
     if ($u -match '/products/(\d+)') { $products += [pscustomobject]@{ url = $u; no = $Matches[1] } }
   }
 }
-if (-not $products.Count) { Log 'products.txt has no product links'; exit }
+if (-not $products.Count) { Log 'products.txt has no product links'; Remove-Item -LiteralPath $LockFile -ErrorAction SilentlyContinue; exit }
 
 # Too many links for one run (6 seconds each, must finish before the deadline, about 1000 links): split the list into
 # groups and check one group per run in turn (2 groups = every link every 2 runs). Order follows products.txt,
@@ -124,7 +160,7 @@ foreach ($b in $all) {
   # Chrome is always used. Edge / Whale only after the tracker registered itself there
   if ($b.key -eq 'chrome' -or ($col -and $col.($b.key))) { $ready += $b }
 }
-if (-not $ready.Count) { Log 'no browser found'; exit }
+if (-not $ready.Count) { Log 'no browser found'; Remove-Item -LiteralPath $LockFile -ErrorAction SilentlyContinue; exit }
 $state = Load-State
 $now = Get-Date
 $order = @($ready | Where-Object { (Blocked-Until $state $_.key) -le $now }) + @($ready | Where-Object { (Blocked-Until $state $_.key) -gt $now })
@@ -135,7 +171,7 @@ $todo = $products
 $first = $true
 if ($Test) {
   $tb = $all | Where-Object { $_.key -eq $Test } | Select-Object -First 1
-  if (-not $tb -or -not $tb.exe) { Log ('TEST: browser not found: ' + $Test); exit }
+  if (-not $tb -or -not $tb.exe) { Log ('TEST: browser not found: ' + $Test); Remove-Item -LiteralPath $LockFile -ErrorAction SilentlyContinue; exit }
   if (-not ($col -and $col.($Test))) { Log ('TEST: tracker not registered in ' + $Test + ' yet (open the dashboard there and save the connection code)') }
   $order = @($tb)
   $todo = @($products | Select-Object -First 3)
@@ -199,3 +235,4 @@ foreach ($b in $order) {
   $first = $false
 }
 Log ('done. still missing: ' + $todo.Count)
+try { Remove-Item -LiteralPath $LockFile -ErrorAction SilentlyContinue } catch {}
