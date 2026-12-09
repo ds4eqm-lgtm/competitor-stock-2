@@ -753,14 +753,37 @@ async function showDiag(m) {
   if (wp) lines.push('업로드 안 됨: ' + wp.split('\n')[0]);
   if (m.loginBlockUntil && m.loginBlockUntil > now) lines.push(`네이버 로그인이 풀려서 ${fmtHM(m.loginBlockUntil)}까지 조회를 쉬는 중이에요. 이 컴퓨터 크롬에서 네이버에 다시 로그인해 주세요.`);
   if (m.ssBlockUntil && m.ssBlockUntil > now) lines.push(`연속 실패로 ${fmtHM(m.ssBlockUntil)}까지 스마트스토어 조회를 쉬는 중이에요.`);
-  if (!wp && (m.pending || 0) > 0) lines.push('조회는 됐는데 결과를 못 올리고 있어요. 매시 조회 끝에 열리는 대시보드(업로드 페이지)가 안 열렸거나 중간에 닫혔을 수 있어요. 수집 폴더 auto_run_log.txt 를 확인해 주세요.');
+  if (!wp && (m.pending || 0) > 0) lines.push(`아직 못 올린 조회 결과가 ${m.pending}개 있어요. 매시 조회가 끝나면 자동으로 올라가고, 아래 지금 올리기를 누르면 바로 올라가요. 매시간 줄지 않고 쌓이기만 하면 업로드 페이지가 안 열렸거나 중간에 닫힌 거라 수집 폴더 auto_run_log.txt 를 확인해 주세요.`);
+  if (lr && lr.lines && lr.lines.length) {
+    // 마지막 정리 때 휴대폰 알림을 보내야 했는데 못 보냈으면 이 컴퓨터 추적기에 알림 이름이 비어 있을 가능성이 큼
+    if (m.lastReportSent === false) lines.push('마지막 정리 때 휴대폰 알림도 못 보냈어요. 이 컴퓨터 추적기에 휴대폰 알림 이름이 비어 있으면 이래요. 위쪽 휴대폰 알림 테스트를 눌러 확인해 주세요.');
+    else if (m.lastReportSent === true) facts.push('마지막 정리 알림은 휴대폰으로 보냄');
+  }
   if (!(m.pending || 0) && !(m.opensCount || 0) && !(lr && lr.t && now - lr.t < 3 * 3600000)) lines.push('최근 3시간 동안 이 컴퓨터 크롬에서 자동조회 상품 탭이 열린 기록이 없어요. 이 컴퓨터가 수집 PC라면 작업 스케줄러 CompetitorStock2Hourly 가 도는지 auto_status.bat 으로, 수집 폴더 auto_run_log.txt 가 생기는지 확인해 주세요.');
   if (!lines.length) lines.push('이 컴퓨터에서는 문제가 안 보여요.');
   box.innerHTML = `<div class="diag-box"><b>수집 상태 점검</b> <span class="small">(이 컴퓨터 크롬의 판매량 추적기 2 기록)</span>
     <ul>${lines.map((l) => `<li class="diag-bad">${esc(l)}</li>`).join('')}</ul>
     <div class="small">${facts.join(' · ')}</div>
     <div class="small">${(lr && lr.lines && lr.lines.length) ? '마지막 정리 내용: ' + esc(lr.lines.join(' / ')) : ''}</div>
-    <a href="#" id="diagAgain">다시 점검</a>${wp ? ' · <a href="#" id="diagNewTok">새 연결 코드 넣기</a>' : ''} · <a href="#" id="diagClose">닫기</a></div>`;
+    <a href="#" id="diagAgain">다시 점검</a>${wp ? ' · <a href="#" id="diagNewTok">새 연결 코드 넣기</a>' : ''}${(!wp && (m.pending || 0) > 0) ? ' · <a href="#" id="diagFlush">지금 올리기</a>' : ''} · <a href="#" id="diagClose">닫기</a></div>`;
+  const fl = document.getElementById('diagFlush');
+  if (fl) fl.addEventListener('click', async (e) => {
+    e.preventDefault();
+    // 이 컴퓨터 추적기에 쌓인 조회 결과를 다음 정각까지 안 기다리고 지금 깃허브에 올림
+    const st = document.createElement('span');
+    st.textContent = '올리는 중… 쌓인 게 많으면 몇 분 걸려요';
+    fl.replaceWith(st);
+    try {
+      const r = await askTracker({ type: 'flushNow' }, 'flushDone');
+      if (!r.ok) throw new Error(r.error || '올리기 실패');
+      st.textContent = `조회 결과 ${r.n}개 올림 · 판매량 다시 불러오는 중`;
+      loadData(true).then(() => renderAll()).catch(() => {});
+      setTimeout(requestDiag, 1500);
+    } catch (err) {
+      const msg = String((err && err.message) || err);
+      st.textContent = msg === '응답 없음' ? '아직 올리는 중일 수 있어요. 몇 분 뒤 다시 점검을 눌러 주세요' : '올리기 실패: ' + msg.slice(0, 150);
+    }
+  });
   const nt = document.getElementById('diagNewTok');
   if (nt) nt.addEventListener('click', async (e) => {
     e.preventDefault();

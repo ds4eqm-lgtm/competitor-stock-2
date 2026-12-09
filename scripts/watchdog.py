@@ -123,9 +123,11 @@ def main():
             try:
                 counts = product_counts(f"{base}/history.json")
                 newest = to_dt(full)
-                recent = [n for t, n in counts.items() if timedelta(0) < newest - to_dt(t) <= timedelta(hours=24)]
+                recent = sorted(n for t, n in counts.items() if timedelta(0) < newest - to_dt(t) <= timedelta(hours=24))
                 now_n = counts.get(full[:16], 0)
-                best = max(recent) if recent else 0
+                # 평소 상품 수 = 지난 하루 조회의 가운데값. 최대값을 쓰면 링크 목록을 줄인 뒤 하루 동안
+                # 예전 목록 때 수(예: 603개 반씩 302개)와 비교해서 '일부만 수집' 헛알림이 감
+                best = recent[len(recent) // 2] if recent else 0
                 print(name, "최근 상품 수", now_n, "지난 하루 최대", best)
                 lag_p = (now - newest).total_seconds() / 60
                 if best and now_n < best * PARTIAL_RATIO and lag_p < 65:
