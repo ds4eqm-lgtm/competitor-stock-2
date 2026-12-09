@@ -1,7 +1,7 @@
 # Naver check with browser fallback (Chrome -> Edge -> Whale)
 # Since 2026-12-09: the task wakes up every hour, but the full check runs only twice a day at 7 and 16 o'clock
 # (monthly totals only. 7 = start of the sales day, 16 = split between the 2 shipping times, same as the dashboard)
-# Run it now outside those hours: run_now.bat (= auto_run.ps1 -Now)
+# Run it now outside those hours: runnow.bat (= auto_run.ps1 -Now)
 # 1) Open every product in the first browser (#autotrack), then that browser's upload page (#flush)
 # 2) Read data/collector.json from GitHub to see which products came back
 # 3) If 3 or more are missing, open only the missing ones in the next browser, and so on
@@ -17,8 +17,8 @@ Set-Location -LiteralPath $PSScriptRoot
 
 # Full check hours (keep the same as RUN_HOURS in index.html and scripts/watchdog.py)
 $RunHours = @(7, 16)
-# keep run_now.bat in this folder up to date too (the hourly task only copies auto_run.ps1)
-try { git checkout origin/main -- run_now.bat 2>$null | Out-Null } catch {}
+# keep runnow.bat in this folder up to date too (the hourly task only copies auto_run.ps1)
+try { git checkout origin/main -- runnow.bat 2>$null | Out-Null } catch {}
 if (-not $Test -and -not $Now -and ($RunHours -notcontains (Get-Date).Hour)) { exit }
 
 $Dash = 'https://ds4eqm-lgtm.github.io/competitor-stock-2/'
