@@ -17,8 +17,10 @@ def clean_topic(raw):
 
 
 TOPIC = clean_topic(os.environ.get("NTFY_TOPIC", ""))
-FULL_LIMIT_MIN = 100   # 전체 조회가 이 시간(분) 넘게 비면 알림 (낮, 매시 조회라 한 번만 빠져도 알림)
-FULL_LIMIT_NIGHT_MIN = 200  # 새벽 0~7시는 2시간마다 조회라 넉넉하게
+# 2026-12-09부터 2번 컴퓨터는 하루 두 번 07시, 16시에만 전체 조회 (월 판매량용)
+# auto_run.ps1 의 RunHours, index.html 의 RUN_HOURS 와 맞출 것
+RUN_HOURS = (7, 16)
+RUN_GRACE_MIN = 100    # 조회 시작 뒤 이 시간(분)이 지나도 그 조회 기록이 없으면 알림 (473개 한 번에 50분 정도)
 FINE_LIMIT_MIN = 40    # 10분 조회가 이 시간(분) 넘게 비면 알림
 REPEAT_MIN = 180       # 고장이 계속되면 이 간격(분)마다 다시 알림
 WINDOW_MIN = 35        # 반복 알림 판정 폭 (30분마다 도는 감시 주기보다 조금 크게)
@@ -42,22 +44,49 @@ def newest_full(path):
     return best
 
 
-PARTIAL_RATIO = 0.9   # 최근 전체 조회 상품 수가 지난 하루 최대치의 90%보다 적으면 "일부만 수집" 알림
+PARTIAL_RATIO = 0.9   # 한 번 조회에서 products.txt 링크의 90%보다 적게 모이면 "일부만 수집" 알림
 
 
-def product_counts(path):
-    """시각별로 몇 개 상품을 모았는지 센다 (키 = 채널_상품번호_옵션)"""
+def last_due_slot(now):
+    """지금 기준으로 이미 끝났어야 하는 가장 최근 정기 조회 시각 (07시 또는 16시)"""
+    for back in range(3):
+        day = (now - timedelta(days=back)).date()
+        for h in sorted(RUN_HOURS, reverse=True):
+            slot = datetime(day.year, day.month, day.day, h, tzinfo=KST)
+            if now - slot >= timedelta(minutes=RUN_GRACE_MIN):
+                return slot
+    return None
+
+
+def list_ids():
+    """products.txt 에 있는 상품번호 (지금 조회 대상)"""
+    ids = set()
+    try:
+        for line in open("products.txt", encoding="utf-8"):
+            m = re.match(r"\s*(https?://\S+)", line)
+            if m:
+                n = re.search(r"/products/(\d+)", m.group(1))
+                if n:
+                    ids.add(n.group(1))
+    except Exception as e:
+        print("products.txt 못 읽음", e)
+    return ids
+
+
+def products_between(path, start, end):
+    """start 이상 end 미만 시각 칸에 기록이 있는 상품번호 (키 = 채널_상품번호_옵션)"""
     d = json.load(open(path, encoding="utf-8"))
-    counts = {}
+    got = set()
     for key, rec in d.items():
         if not isinstance(rec, dict):
             continue
         parts = key.split("_")
         pid = parts[1] if len(parts) > 1 else key
         for t in rec:
-            if len(t) >= 16 and t[4] == "-":
-                counts.setdefault(t[:16], set()).add(pid)
-    return {t: len(v) for t, v in counts.items()}
+            if len(t) >= 16 and t[4] == "-" and start <= to_dt(t) < end:
+                got.add(pid)
+                break
+    return got
 
 
 def fine_meta(path):
@@ -74,6 +103,11 @@ def fine_meta(path):
                     if t > last:
                         last = t
     return last, m.get("store", "")
+
+
+def slot_alert(since):
+    """정기 조회 하나에 알림은 두 번까지만 (끝났어야 할 때 바로, 3시간 뒤 한 번 더). 새벽에 3시간마다 울리지 않게"""
+    return any(RUN_GRACE_MIN + k * REPEAT_MIN <= since < RUN_GRACE_MIN + k * REPEAT_MIN + WINDOW_MIN for k in (0, 1))
 
 
 def should_alert(lag, limit):
@@ -112,29 +146,29 @@ def main():
             # 아직 첫 조회 전(설치 중)이면 알림 없이 넘어감. 첫 기록이 생긴 뒤부터 멈춤을 감시
             print(name, "아직 수집 기록 없음 (첫 조회 전), 알림 안 보냄")
             continue
-        else:
-            lag = (now - to_dt(full)).total_seconds() / 60
-            print(name, "전체 조회 최근", full, "지연(분)", int(lag))
-            limit = FULL_LIMIT_NIGHT_MIN if now.hour < 8 else FULL_LIMIT_MIN
-            if should_alert(lag, limit):
-                problems.append((f"{name} 전체 조회 멈춤",
-                                 f"{name} 전체 조회가 {int(lag // 60)}시간 {int(lag % 60)}분째 없어요. 최근 {full.replace('T', ' ')}. 수집 컴퓨터 꺼짐, 크롬 닫힘, 로그인 풀림을 확인해 주세요."))
-        if full:
-            try:
-                counts = product_counts(f"{base}/history.json")
-                newest = to_dt(full)
-                recent = sorted(n for t, n in counts.items() if timedelta(0) < newest - to_dt(t) <= timedelta(hours=24))
-                now_n = counts.get(full[:16], 0)
-                # 평소 상품 수 = 지난 하루 조회의 가운데값. 최대값을 쓰면 링크 목록을 줄인 뒤 하루 동안
-                # 예전 목록 때 수(예: 603개 반씩 302개)와 비교해서 '일부만 수집' 헛알림이 감
-                best = recent[len(recent) // 2] if recent else 0
-                print(name, "최근 상품 수", now_n, "지난 하루 최대", best)
-                lag_p = (now - newest).total_seconds() / 60
-                if best and now_n < best * PARTIAL_RATIO and lag_p < 65:
-                    problems.append((f"{name} 일부만 수집",
-                                     f"{name} {full.replace('T', ' ')} 조회에서 상품 {now_n}개만 모였어요 (평소 {best}개). 특정 상품이 로그인을 요구하거나 크롬 탭이 막혔는지 확인해 주세요."))
-            except Exception as e:
-                print(name, "상품 수 점검 실패", e)
+        slot = last_due_slot(now)
+        if full and slot:
+            # 정기 조회(07시, 16시)가 끝났어야 할 때가 지났는데 그 조회 기록이 없으면 멈춤 알림
+            since = (now - slot).total_seconds() / 60
+            slot_s = slot.strftime("%m월 %d일 %H시")
+            print(name, "전체 조회 최근", full, "끝났어야 할 정기 조회", slot_s, "지난 분", int(since))
+            if to_dt(full) < slot:
+                if slot_alert(since):
+                    problems.append((f"{name} 정기 조회 빠짐",
+                                     f"{name} {slot_s} 조회 기록이 없어요. 최근 기록 {full.replace('T', ' ')}. 수집 컴퓨터 꺼짐, 크롬 닫힘, 로그인 풀림을 확인해 주세요."))
+            else:
+                try:
+                    # 한 번 조회가 한 시간을 살짝 넘길 수 있어서 정기 조회 시각부터 3시간 안 기록을 한 번으로 셈
+                    ids = list_ids()
+                    got = products_between(f"{base}/history.json", slot, slot + timedelta(hours=3))
+                    if ids:
+                        got &= ids
+                    print(name, slot_s, "조회 상품 수", len(got), "목록", len(ids))
+                    if ids and len(got) < len(ids) * PARTIAL_RATIO and slot_alert(since):
+                        problems.append((f"{name} 일부만 수집",
+                                         f"{name} {slot_s} 조회에서 상품 {len(got)}개만 모였어요 (목록 {len(ids)}개). 특정 상품이 로그인을 요구하거나 크롬 탭이 막혔는지 확인해 주세요."))
+                except Exception as e:
+                    print(name, "상품 수 점검 실패", e)
         fine, store = fine_meta(f"{base}/history_fine.json")
         if fine and name not in FINE_OFF:
             # 새벽 0시~6시는 10분 조회를 쉬는 시간이라 6시부터 센다

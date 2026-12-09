@@ -1,4 +1,7 @@
-# Hourly Naver check with browser fallback (Chrome -> Edge -> Whale)
+# Naver check with browser fallback (Chrome -> Edge -> Whale)
+# Since 2026-12-09: the task wakes up every hour, but the full check runs only twice a day at 7 and 16 o'clock
+# (monthly totals only. 7 = start of the sales day, 16 = split between the 2 shipping times, same as the dashboard)
+# Run it now outside those hours: run_now.bat (= auto_run.ps1 -Now)
 # 1) Open every product in the first browser (#autotrack), then that browser's upload page (#flush)
 # 2) Read data/collector.json from GitHub to see which products came back
 # 3) If 3 or more are missing, open only the missing ones in the next browser, and so on
@@ -7,10 +10,16 @@
 # A browser that lost 30% or more is moved to the back of the line for 2 hours
 # Logs: auto_run_log.txt in this folder
 # Test: auto_run.ps1 -Test edge   -> opens only 3 products in that browser as a backup run and checks the result
-param([string]$Test = '')
+param([string]$Test = '', [switch]$Now)
 $ErrorActionPreference = 'Continue'
 Set-Location -LiteralPath $PSScriptRoot
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+
+# Full check hours (keep the same as RUN_HOURS in index.html and scripts/watchdog.py)
+$RunHours = @(7, 16)
+# keep run_now.bat in this folder up to date too (the hourly task only copies auto_run.ps1)
+try { git checkout origin/main -- run_now.bat 2>$null | Out-Null } catch {}
+if (-not $Test -and -not $Now -and ($RunHours -notcontains (Get-Date).Hour)) { exit }
 
 $Dash = 'https://ds4eqm-lgtm.github.io/competitor-stock-2/'
 # (2026-12-08: new file name so an old wrong block is dropped)
@@ -20,7 +29,7 @@ $TabGap = 6          # seconds between product tabs
 $BlockHours = 2      # how long a badly failing browser goes to the back of the line
 $MinMissing = 3      # fewer missing products than this: no backup run
 $Start = Get-Date
-$Deadline = $Start.AddMinutes(52)   # never run into the next hour
+$Deadline = $Start.AddMinutes(110)  # twice a day, so there is time for every link in one run (473 links = about 50 min)
 
 function Log($m) {
   $line = (Get-Date -Format 'MM-dd HH:mm:ss') + ' ' + $m
@@ -85,7 +94,7 @@ foreach ($line in Get-Content -LiteralPath (Join-Path $PSScriptRoot 'products.tx
 }
 if (-not $products.Count) { Log 'products.txt has no product links'; exit }
 
-# Too many links for one hour (6 seconds each, must finish before the next hour): split the list into
+# Too many links for one run (6 seconds each, must finish before the deadline, about 1000 links): split the list into
 # groups and check one group per run in turn (2 groups = every link every 2 runs). Order follows products.txt,
 # every 2nd link goes to the same group, so each store is split evenly. Run counter: run_seq.txt
 $maxPerRun = [math]::Floor((($Deadline - (Get-Date)).TotalSeconds - 360) / $TabGap)

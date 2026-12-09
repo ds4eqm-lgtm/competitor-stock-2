@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         스마트스토어 판매량 추적기 2
 // @namespace    competitor-stock-tracker-2
-// @version      1.2
+// @version      1.3
 // @description  상품페이지가 스스로 불러오는 옵션별 재고 데이터를 읽어서 옵션 단위로 판매추정을 깃허브에 자동 기록
 // @match        https://smartstore.naver.com/*/products/*
 // @match        https://brand.naver.com/*/products/*
@@ -53,7 +53,9 @@
 
   const DAY_START_HOUR = 7;  // 하루 시작 (07:00 ~ 다음날 07:00)
   const SPLIT_HOUR = 16;     // 감소가 시작된 기록이 07~15시면 2타임(오후물량, 08~16시 조회), 16시~다음날 06시면 1타임(아침물량, 17~07시 조회)
-  const LONG_GAP_HOURS = 16; // 기록 사이가 이보다 길게 비면 기간불명으로 따로 표시
+  // Ver1.3: 2026-12-09부터 하루 두 번(07시, 16시)만 조회라 기록 사이가 원래 9시간, 15시간씩 빔.
+  // 한 번 빠져도(24시간) 월 합계에서 빠지지 않게 40시간까지는 판매로 셈 (대시보드와 같은 값)
+  const LONG_GAP_HOURS = 40; // 기록 사이가 이보다 길게 비면 기간불명으로 따로 표시
   const HISTORY_KEEP_DAYS = 15; // 시간별 기록 보관 기간 (지난 기록은 바뀐 시각만 data/archive 에 영구 보관, 일별 판매량은 latest.json에 영구 보관)
 
   // ---------------- 네이버가 로그인 화면으로 보냈을 때 ----------------
@@ -1059,7 +1061,7 @@
         let skip = {};
         try { skip = GM_getValue('login_skip', {}) || {}; } catch (e) { /* 무시 */ }
         const skipList = Object.values(skip).filter((x) => x && x.until > Date.now());
-        reply({ type: 'pong', token: GITHUB_TOKEN, loginBlockAt: lb, loginBlockUntil: lu, loginSkip: skipList, trackerVersion: '1.2' });
+        reply({ type: 'pong', token: GITHUB_TOKEN, loginBlockAt: lb, loginBlockUntil: lu, loginSkip: skipList, trackerVersion: '1.3' });
         return;
       }
       if (m.type === 'diag') {
@@ -1071,7 +1073,7 @@
           if (k.startsWith('fail_') || k.startsWith('ffail_')) { const x = GM_getValue(k); if (x && now - x.t < 3 * 3600000) fails.push(Object.assign({ no: k }, x)); }
           if (k.startsWith('open_')) { const t = GM_getValue(k, 0); if (now - t < 3 * 3600000) opens.push(t); }
         });
-        reply({ type: 'diagResult', v: '1.2', lastReport: GM_getValue('last_report', null), lastReportSent: GM_getValue('last_report_sent', null), notifyErr: GM_getValue('last_notify_err', null), ssBlockUntil: GM_getValue('ss_block_until', 0), loginBlockUntil: GM_getValue('login_block_until', 0), alertAt: { down: GM_getValue('alert_at_down', 0), captcha: GM_getValue('alert_at_captcha', 0) }, pending: pendingKeys().length, runCounts: GM_getValue('run_counts', []), fails, opensCount: opens.length, oldFailLog: (GM_getValue('fail_log', []) || []).filter((x) => now - x.t < 6 * 3600000) });
+        reply({ type: 'diagResult', v: '1.3', lastReport: GM_getValue('last_report', null), lastReportSent: GM_getValue('last_report_sent', null), notifyErr: GM_getValue('last_notify_err', null), ssBlockUntil: GM_getValue('ss_block_until', 0), loginBlockUntil: GM_getValue('login_block_until', 0), alertAt: { down: GM_getValue('alert_at_down', 0), captcha: GM_getValue('alert_at_captcha', 0) }, pending: pendingKeys().length, runCounts: GM_getValue('run_counts', []), fails, opensCount: opens.length, oldFailLog: (GM_getValue('fail_log', []) || []).filter((x) => now - x.t < 6 * 3600000) });
         return;
       }
       if (m.type === 'testNotify') {
@@ -1148,7 +1150,7 @@
         }
       }
     });
-    reply({ type: 'pong', token: GITHUB_TOKEN, trackerVersion: '1.2' });
+    reply({ type: 'pong', token: GITHUB_TOKEN, trackerVersion: '1.3' });
     return;
   }
 

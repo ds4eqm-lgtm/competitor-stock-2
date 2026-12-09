@@ -18,7 +18,7 @@ Git for Windows 설치 https://git-scm.com
 크롬이 위험할 수 있는 파일이라고 하면 유지 누르기
 다운로드 폴더의 restore_setup.bat 을 바탕화면으로 옮기고 더블클릭
 Windows의 PC 보호 창이 뜨면 추가 정보 누르고 실행 누르기
-바탕화면에 competitor-stock-2 폴더가 생기고 매시 자동조회가 등록되고 절전이 꺼져요
+바탕화면에 competitor-stock-2 폴더가 생기고 자동조회가 등록되고 절전이 꺼져요 (매시 깨어나서 07시, 16시에만 조회)
 깃허브 로그인 창이 뜨면 ds4eqm-lgtm 계정으로 로그인
 
 3. 탬퍼몽키
@@ -41,10 +41,10 @@ competitor-stock-2 폴더 products.txt 를 메모장으로 열어서 링크를 �
 [데코타일] [장판] 같은 대괄호 줄 아래에 넣으면 그 분류로 묶여요
 링크 뒤에 한 칸 띄고 2장, 9장 처럼 쓰면 그만큼을 1박스로 계산
 저장하고 products_upload.bat 더블클릭
-한 시간에 6초 간격이라 450개 정도까지 매시 조회, 그보다 많으면 자동으로 반씩 번갈아 조회 (링크마다 2시간에 한 번)
+하루 2번 07시, 16시에 전체 조회 (월 판매량용). 링크 하나에 6초라 473개면 50분 정도, 1000개가 넘으면 자동으로 나눠서 번갈아 조회
 
 6. 시험
-competitor-stock-2 폴더 auto_open.bat 더블클릭
+competitor-stock-2 폴더 run_now.bat 더블클릭 (auto_open.bat 은 07시, 16시에만 조회해요)
 탭이 열렸다 닫히고 마지막에 대시보드가 열려서 업로드 완료가 뜨면 성공
 링크가 많으면 다 도는 데 링크 수 x 6초 걸려요
 
@@ -55,7 +55,8 @@ competitor-stock-2 폴더 auto_open.bat 더블클릭
 시험: backup_test_edge.bat 더블클릭
 
 기타
-auto_status.bat 매시 자동조회 상태 보기
-auto_stop.bat 매시 자동조회 끄기
+auto_status.bat 자동조회 상태 보기
+auto_stop.bat 자동조회 끄기
 always_on_setup.bat 24시간 켜두기 설정 다시 하기
-auto_run_log.txt 매시 조회 기록
+auto_run_log.txt 조회 기록
+run_now.bat 정해진 시각 말고 지금 바로 한 번 조회
