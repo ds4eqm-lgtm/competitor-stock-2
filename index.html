@@ -190,6 +190,9 @@
   .recs .p { color:#3b82f6; }
   .recs .base { color:#aaa; }
   .recs .dayhdr { grid-column: 1 / -1; font-weight:700; margin-top:8px; color:#333; }
+  .diag-box { margin-top:8px; padding:10px 12px; border:1px solid #fca5a5; background:#fff5f5; border-radius:8px; font-size:13px; line-height:1.6; max-width:980px; }
+  .diag-box ul { margin:4px 0 4px 18px; padding:0; }
+  .diag-box .diag-bad { color:#b91c1c; font-weight:700; }
 </style>
 </head>
 <body>
@@ -198,6 +201,7 @@
       <h1>경쟁사 판매량 추적 2</h1>
       <div class="updated" id="updated">데이터 불러오는 중...</div>
       <div id="mode" class="mode view"></div>
+      <div id="collectorDiag"></div>
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap">
       <button class="btn btn2" id="sheetBtn" disabled>기존 엑셀 붙여넣기용</button>
@@ -444,6 +448,25 @@ async function saveApprovals(ids, on) {
 }
 
 // 연결 코드(깃허브 토큰)가 이 저장소에 쓸 수 있는지 확인. 문제 있으면 이유 글을 돌려줌
+// 토큰으로 이 저장소에 실제로 쓸 수 있는지 확인: 임시 브랜치를 만들었다가 바로 지움 (커밋은 안 생김)
+// 공개 저장소는 권한이 없는 토큰으로도 읽기는 돼서, 읽기 확인만으로는 업로드 실패를 못 잡음
+async function writeProblem(token) {
+  const H = { Authorization: `token ${token}`, Accept: 'application/vnd.github+json' };
+  const base = 'https://api.github.com/repos/ds4eqm-lgtm/competitor-stock-2';
+  try {
+    const r = await fetch(`${base}/git/ref/heads/main`, { headers: H, cache: 'no-store' });
+    if (r.status === 401) return '연결 코드가 틀렸거나 만료된 토큰이에요.';
+    if (!r.ok) return '깃허브 확인 실패 (상태 ' + r.status + ')';
+    const sha = (await r.json()).object.sha;
+    const ref = `refs/heads/write-check-${Date.now()}`;
+    const c = await fetch(`${base}/git/refs`, { method: 'POST', headers: H, body: JSON.stringify({ ref, sha }) });
+    if (c.status === 201) { await fetch(`${base}/git/${ref}`, { method: 'DELETE', headers: H }).catch(() => {}); return ''; }
+    let msg = '';
+    try { msg = (await c.json()).message || ''; } catch (e) { /* 무시 */ }
+    return '이 토큰으로는 competitor-stock-2 저장소에 쓸 수가 없어요 (상태 ' + c.status + (msg ? ', ' + msg : '') + ').\n깃허브 Settings, Developer settings, Personal access tokens 에서 이 토큰의 Repository access 에 competitor-stock-2 이 있는지, Contents 가 Read and write 인지 확인해 주세요.';
+  } catch (e) { return '깃허브 확인 실패 (인터넷 연결 확인)'; }
+}
+
 async function tokenProblem(token) {
   try {
     const r = await fetch('https://api.github.com/repos/ds4eqm-lgtm/competitor-stock-2', { headers: { Authorization: `token ${token}` }, cache: 'no-store' });
@@ -452,7 +475,7 @@ async function tokenProblem(token) {
     if (!r.ok) return '깃허브 확인 실패 (상태 ' + r.status + ')';
     const j = await r.json();
     if (!(j.permissions && j.permissions.push)) return '이 토큰은 competitor-stock-2 저장소에 쓰기 권한이 없어요.\n토큰 권한에서 Contents 를 Read and write 로 바꿔 주세요.';
-    return '';
+    return await writeProblem(token);
   } catch (e) { return '깃허브 확인 실패 (인터넷 연결 확인)'; }
 }
 
@@ -681,7 +704,7 @@ function setModeLabel() {
   if (!el) return;
   const mode = editMode();
   let txt;
-  if (mode === 'bridge') txt = '관리용 컴퓨터 · 편집 가능 · <a href="#" id="copyTok">다른 컴퓨터 연결 코드 복사</a> · <a href="#" id="testNoti">휴대폰 알림 테스트</a>';
+  if (mode === 'bridge') txt = '관리용 컴퓨터 · 편집 가능 · <a href="#" id="copyTok">다른 컴퓨터 연결 코드 복사</a> · <a href="#" id="testNoti">휴대폰 알림 테스트</a> · <a href="#" id="diagBtn">수집 상태 점검</a>';
   else if (mode === 'token') txt = '이 컴퓨터 편집 가능 · <a href="#" id="editOff">편집 끄기</a>';
   else txt = '보기 전용 · <a href="#" id="editOn">이 컴퓨터에서도 편집 켜기</a>';
   el.innerHTML = txt + (saving ? ' · 저장중...' : '');
@@ -699,11 +722,55 @@ function setModeLabel() {
   if (on) on.addEventListener('click', (e) => { e.preventDefault(); enableEditing(); });
   const off = document.getElementById('editOff');
   if (off) off.addEventListener('click', (e) => { e.preventDefault(); disableEditing(); });
+  const dg = document.getElementById('diagBtn');
+  if (dg) dg.addEventListener('click', (e) => { e.preventDefault(); requestDiag(); });
+}
+
+// ---------------- 수집 상태 점검 (탬퍼몽키 추적기가 있는 컴퓨터에서) ----------------
+// 데이터가 없거나 3시간 넘게 안 들어오면 자동으로, 아니면 위쪽 '수집 상태 점검'을 누르면
+// 추적기에 이 컴퓨터 기록(못 올린 결과, 열린 탭, 실패 이유)을 물어보고 토큰 쓰기 권한도 확인해서 원인을 보여줌
+let diagWanted = false;
+let diagToken = '';
+function fmtHM(t) { if (!t) return ''; const d = new Date(t); return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; }
+function requestDiag() { diagWanted = true; sendToTracker({ type: 'diag' }); }
+async function showDiag(m) {
+  const box = document.getElementById('collectorDiag');
+  if (!box) return;
+  const now = Date.now();
+  const lines = [];
+  const facts = [];
+  facts.push(`추적기 Ver${esc(String(m.v || '?'))}`);
+  facts.push(`이 컴퓨터에 쌓여 있는(아직 못 올린) 조회 결과 ${m.pending || 0}개`);
+  facts.push(`최근 3시간 동안 열린 자동조회 상품 탭 ${m.opensCount || 0}개`);
+  const lr = m.lastReport;
+  if (lr && lr.t) facts.push(`마지막 정리 ${fmtHM(lr.t)}: 성공 ${lr.ok || 0}개, 탭 열림 ${lr.opened || 0}개, 못 받음 ${lr.missing || 0}개`);
+  else facts.push('정리(업로드) 페이지가 이 컴퓨터에서 돈 기록 없음');
+  const reasons = {};
+  (m.fails || []).forEach((f) => { reasons[f.r] = (reasons[f.r] || 0) + 1; });
+  Object.entries(reasons).sort((a, b) => b[1] - a[1]).slice(0, 4).forEach(([r, n]) => facts.push(`최근 실패: ${esc(r)} ${n}개`));
+  box.innerHTML = '<div class="diag-box"><b>수집 상태 점검 중…</b></div>';
+  const wp = diagToken ? await writeProblem(diagToken) : '이 컴퓨터 추적기에 연결 코드가 없어요.';
+  if (wp) lines.push('업로드 안 됨: ' + wp.split('\n')[0]);
+  if (m.loginBlockUntil && m.loginBlockUntil > now) lines.push(`네이버 로그인이 풀려서 ${fmtHM(m.loginBlockUntil)}까지 조회를 쉬는 중이에요. 이 컴퓨터 크롬에서 네이버에 다시 로그인해 주세요.`);
+  if (m.ssBlockUntil && m.ssBlockUntil > now) lines.push(`연속 실패로 ${fmtHM(m.ssBlockUntil)}까지 스마트스토어 조회를 쉬는 중이에요.`);
+  if (!wp && (m.pending || 0) > 0) lines.push('조회는 됐는데 결과를 못 올리고 있어요. 매시 조회 끝에 열리는 대시보드(업로드 페이지)가 안 열렸거나 중간에 닫혔을 수 있어요. 수집 폴더 auto_run_log.txt 를 확인해 주세요.');
+  if (!(m.pending || 0) && !(m.opensCount || 0) && !(lr && lr.t && now - lr.t < 3 * 3600000)) lines.push('최근 3시간 동안 이 컴퓨터 크롬에서 자동조회 상품 탭이 열린 기록이 없어요. 이 컴퓨터가 수집 PC라면 작업 스케줄러 CompetitorStock2Hourly 가 도는지 auto_status.bat 으로, 수집 폴더 auto_run_log.txt 가 생기는지 확인해 주세요.');
+  if (!lines.length) lines.push('이 컴퓨터에서는 문제가 안 보여요.');
+  box.innerHTML = `<div class="diag-box"><b>수집 상태 점검</b> <span class="small">(이 컴퓨터 크롬의 판매량 추적기 2 기록)</span>
+    <ul>${lines.map((l) => `<li class="diag-bad">${esc(l)}</li>`).join('')}</ul>
+    <div class="small">${facts.join(' · ')}</div>
+    <div class="small">${(lr && lr.lines && lr.lines.length) ? '마지막 정리 내용: ' + esc(lr.lines.join(' / ')) : ''}</div>
+    <a href="#" id="diagAgain">다시 점검</a> · <a href="#" id="diagClose">닫기</a></div>`;
+  const again = document.getElementById('diagAgain');
+  if (again) again.addEventListener('click', (e) => { e.preventDefault(); requestDiag(); });
+  const close = document.getElementById('diagClose');
+  if (close) close.addEventListener('click', (e) => { e.preventDefault(); box.innerHTML = ''; });
 }
 
 window.addEventListener('message', (ev) => {
   const m = ev.data;
   if (!m || m.from !== 'cs2-tracker') return;
+  if (m.type === 'diagResult' && diagWanted) { diagWanted = false; showDiag(m); }
   if (m.type === 'pong') { showLoginBlock(m); showLoginSkip(m.loginSkip || []); showTokenSetup(m); /* 빠진 상품 채우기 초록 줄은 2026-12-08 숨김 (엣지 백업 조회가 대신함) */ }
   if (m.type === 'pong') showTrackerUpdate(m);
   if (m.type === 'secretsSaved') {
@@ -722,6 +789,13 @@ window.addEventListener('message', (ev) => {
   }
   if (m.type === 'pong' && !bridgeOk) {
     bridgeOk = true;
+    if (m.token) diagToken = m.token;
+    setTimeout(() => {
+      let newest = '';
+      Object.values(historyData || {}).forEach((rec) => { Object.keys(rec || {}).forEach((t) => { if (t > newest) newest = t; }); });
+      const lag = newest ? (Date.now() - toDate(newest).getTime()) / 3600000 : 99;
+      if (!items.length || lag > 3) requestDiag();
+    }, 3000);
     // 관리용 컴퓨터는 탬퍼몽키의 토큰으로 읽기도 해서 항상 최신 데이터를 봄 (메모리에만 두고 저장 안 함)
     if (m.token) checkTokenHealth(m.token);
     if (!ghToken && m.token) {
