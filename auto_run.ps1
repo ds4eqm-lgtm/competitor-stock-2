@@ -103,6 +103,7 @@ function Save-Block($key, $until) {
 # 7 and 16 o'clock: full check. Other hours: only a catch-up when the last scheduled check never uploaded
 # (PC was busy, Chrome did not open the tabs, ...). One catch-up per scheduled time, up to 8 hours after it
 $LockFile = Join-Path $PSScriptRoot 'run.lock'
+$catchMark = $null
 $nowT = Get-Date
 try {
   if (Test-Path -LiteralPath $LockFile) {
@@ -126,12 +127,12 @@ if (-not $Test -and -not $Now -and ($RunHours -notcontains $nowT.Hour)) {
     $c0 = Get-Collector
     if ($c0 -and $c0.chrome -and $c0.chrome.run) { $lastRun = [DateTimeOffset]::FromUnixTimeSeconds([int64]$c0.chrome.run).LocalDateTime }
   } catch {}
-  $key = $slot.ToString('yyyy-MM-dd HH') + 'h'
+  $key = $slot.ToString('yyyy-MM-dd HH') + 'h v2'
   $mark = Join-Path $PSScriptRoot 'catchup_slot.txt'
   $prev = ''
   try { if (Test-Path -LiteralPath $mark) { $prev = (Get-Content -LiteralPath $mark -Raw).Trim() } } catch {}
   if ($lastRun -ge $slot.AddMinutes(-5) -or $prev -eq $key -or ($nowT - $slot).TotalHours -ge 8) { exit }
-  try { Set-Content -LiteralPath $mark -Value $key } catch {}
+  $catchMark = @{ path = $mark; key = $key }
   Log ('catch-up: the ' + $slot.ToString('MM-dd HH:mm') + ' check never uploaded (last check started ' + $(if ($lastRun -eq [datetime]::MinValue) { 'unknown' } else { $lastRun.ToString('MM-dd HH:mm') }) + '), running it now')
 }
 try { Set-Content -LiteralPath $LockFile -Value ((Get-Date).ToString('o')) } catch {}
@@ -186,8 +187,10 @@ foreach ($b in $all) {
 }
 if (-not $ready.Count) { Log 'no browser found'; Remove-Item -LiteralPath $LockFile -ErrorAction SilentlyContinue; exit }
 $state = Load-State
-$now = Get-Date
-$order = @($ready | Where-Object { (Blocked-Until $state $_.key) -le $now }) + @($ready | Where-Object { (Blocked-Until $state $_.key) -gt $now })
+# (2026-12-10) not $now: PowerShell names ignore case, so $now was the [switch]$Now parameter and the browser list came out empty
+$nowDT = Get-Date
+$order = @($ready | Where-Object { (Blocked-Until $state $_.key) -le $nowDT }) + @($ready | Where-Object { (Blocked-Until $state $_.key) -gt $nowDT })
+if (-not $order.Count) { Log 'ERROR: browser list is empty'; Remove-Item -LiteralPath $LockFile -ErrorAction SilentlyContinue; exit }
 Log ('start. browsers: ' + (($order | ForEach-Object { $_.key + $(if ($_.prof) { ' (' + $_.prof + ')' } else { '' }) }) -join ' > ') + ', products: ' + $products.Count)
 
 $runId = [string][int64](([datetime]::UtcNow - [datetime]'1970-01-01').TotalSeconds)
@@ -207,6 +210,7 @@ foreach ($b in $order) {
   $need = $todo.Count * $TabGap + 30 + 300
   if ((Get-Date).AddSeconds($need) -gt $Deadline) { Log ("no time left for " + $b.key + " (" + $todo.Count + " products)"); break }
   Log ($b.key + ': opening ' + $todo.Count + ' products' + $(if ($first) { '' } else { ' (backup run)' }))
+  if ($catchMark) { try { Set-Content -LiteralPath $catchMark.path -Value $catchMark.key } catch {}; $catchMark = $null }
   $bStart = (Get-Date).AddMinutes(-1)
   foreach ($p in $todo) {
     Open-Url $b ($p.url + '#autotrack2')
